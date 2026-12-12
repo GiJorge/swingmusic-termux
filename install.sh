@@ -1,41 +1,114 @@
 #!/data/data/com.termux/files/usr/bin/bash
+# Swing Music native installer for Termux (no proot)
+# Needs: arm64, Android 13+ (API 33), Python 3.14
 set -e
-REPO="https://github.com/GiJorge/swingmusic-termux"
+
+OWNER="GiJorge"
+REPO="swingmusic-termux"
 SWING_TAG="v2.1.14"
+SWING_VERSION="${SWING_TAG#v}"
 
-# wheels are built for one Python version, so check it
-PYTAG=$(python -c 'import sys;print(f"cp{sys.version_info[0]}{sys.version_info[1]}")' 2>/dev/null || true)
-if [ "$PYTAG" != "cp314" ]; then
-  echo "Wheels are built for Python 3.14, you have: $PYTAG"
-  echo "Run 'pkg upgrade' or see the README for building your own."
-  exit 1
-fi
+say() { printf '\n==> %s\n' "$*"; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
+# ---------- checks ----------
+[ "$(uname -m)" = "aarch64" ] || die "Only arm64 (aarch64) devices are supported."
+[ "$(getprop ro.build.version.sdk)" -ge 33 ] 2>/dev/null || die "Needs Android 13 or newer."
+
+say "Installing system packages"
 pkg update -y
-pkg install -y python git ffmpeg unzip curl python-pillow python-cryptography python-psutil
+pkg install -y python git curl unzip ffmpeg \
+  python-cryptography python-psutil \
+  libjpeg-turbo libpng freetype libwebp zlib libffi openssl
 
-cd ~
-git clone https://github.com/swingmx/swingmusic
-cd swingmusic && git checkout "$SWING_TAG"
-curl -L "$REPO/raw/main/termux.patch" | git apply
+PYTAG=$(python -c 'import sys;print(f"cp{sys.version_info[0]}{sys.version_info[1]}")')
+[ "$PYTAG" = "cp314" ] || die "Prebuilt wheels are for Python 3.14, you have $PYTAG. See README: 'Building your own wheels'."
 
-python -m venv --system-site-packages venv
-. venv/bin/activate
+# ---------- Swing Music source ----------
+say "Getting Swing Music $SWING_TAG"
+cd "$HOME"
+if [ ! -d swingmusic ]; then
+  git clone https://github.com/swingmx/swingmusic
+fi
+cd swingmusic
+git fetch --tags
+git checkout -- . 2>/dev/null || true
+git checkout "$SWING_TAG"
 
-mkdir -p ~/swing-wheels
-for w in $(curl -s https://api.github.com/repos/GiJorge/swingmusic-termux/releases/latest \
-    | grep browser_download_url | cut -d'"' -f4); do
-  curl -L -o ~/swing-wheels/$(basename "$w") "$w"
+# Patch: showinfm raises NotImplementedError on Android; make it harmless
+say "Applying Termux patch"
+python - <<'EOF'
+import pathlib
+p = pathlib.Path("src/swingmusic/api/folder.py")
+s = p.read_text()
+old = "from showinfm import show_in_file_manager"
+new = (
+    "try:\n"
+    "    from showinfm import show_in_file_manager\n"
+    "except NotImplementedError:\n"
+    "    def show_in_file_manager(*args, **kwargs):\n"
+    "        pass"
+)
+if "except NotImplementedError" not in s:
+    assert old in s, "folder.py changed upstream, patch needs updating"
+    p.write_text(s.replace(old, new, 1))
+EOF
+
+# ---------- prebuilt wheels ----------
+say "Downloading prebuilt wheels"
+mkdir -p "$HOME/swing-wheels"
+URLS=$(curl -fsSL "https://api.github.com/repos/$OWNER/$REPO/releases/latest" \
+  | grep browser_download_url | cut -d'"' -f4)
+[ -n "$URLS" ] || die "No wheels found in the latest release of $OWNER/$REPO."
+for u in $URLS; do
+  f="$HOME/swing-wheels/$(basename "$u")"
+  [ -f "$f" ] || curl -fL -o "$f" "$u"
 done
 
-curl -L -o req.txt "$REPO/raw/main/requirements-termux.txt"
-pip install --find-links ~/swing-wheels -r req.txt
+# ---------- python environment ----------
+say "Creating virtual environment"
+python -m venv --system-site-packages venv
+. venv/bin/activate
+pip install --upgrade pip >/dev/null 2>&1 || true
 
-# web client + version file so Swing skips its own download
-C=~/.config/swingmusic/client
-mkdir -p "$C"
-curl -L -o /tmp/client.zip https://github.com/swingmx/webclient/releases/download/v3.0.1/client.zip
-unzip -o /tmp/client.zip -d "$C"
-echo -n "2.1.14" > "$C/version.txt"
+say "Building requirements list"
+# Drop dev/desktop/test-only packages, and packages supplied by pkg
+grep -vE '^(locust|nuitka|memory-profiler|pystray|python-xlib|show-in-file-manager|pyxdg|pyzmq|msgpack|gevent|geventhttpclient|zope-|configargparse|flask-login|pytest|pluggy|iniconfig|pygments|pywin32|pyobjc|colorama|cryptography|psutil|pillow|cffi)(==| )' \
+  requirements.txt > "$HOME/req-termux.txt"
+# Versions matching the prebuilt wheels
+cat >> "$HOME/req-termux.txt" <<'EOF'
+pillow==13.0.0
+cffi==2.1.1
+audioop-lts
+EOF
 
-echo "Done. Start with: ~/swingmusic-termux/start.sh"
+say "Installing Python packages"
+pip install --find-links "$HOME/swing-wheels" -r "$HOME/req-termux.txt"
+pip install show-in-file-manager --no-deps
+
+# ---------- web client ----------
+say "Installing web client"
+CLIENT="$HOME/.config/swingmusic/client"
+rm -rf "$CLIENT"
+mkdir -p "$CLIENT"
+CLIENT_URL=$(curl -fsSL https://api.github.com/repos/swingmx/webclient/releases/latest \
+  | grep browser_download_url | grep client.zip | cut -d'"' -f4 | head -n1)
+[ -n "$CLIENT_URL" ] || CLIENT_URL="https://github.com/swingmx/webclient/releases/download/v3.0.1/client.zip"
+curl -fL -o "$HOME/client.zip" "$CLIENT_URL"
+unzip -o "$HOME/client.zip" -d "$CLIENT" >/dev/null
+# Swing re-downloads the client if this doesn't match the app version
+printf '%s' "$SWING_VERSION" > "$CLIENT/version.txt"
+
+# ---------- launcher ----------
+cat > "$HOME/swing.sh" <<'EOF'
+#!/data/data/com.termux/files/usr/bin/bash
+termux-wake-lock
+cd "$HOME/swingmusic" && . venv/bin/activate
+exec python -m swingmusic --host 0.0.0.0 --port 1970
+EOF
+chmod +x "$HOME/swing.sh"
+
+say "Done!"
+echo "Run:   ~/swing.sh"
+echo "Open:  http://localhost:1970"
+echo "Tip:   run 'termux-setup-storage' once so Swing can see your music folder."
