@@ -17,9 +17,8 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 [ "$(uname -m)" = "aarch64" ] || die "Only arm64 (aarch64) devices are supported."
 SDK=$(getprop ro.build.version.sdk)
 if ! [ "$SDK" -ge 33 ] 2>/dev/null; then
-  echo "WARNING: The wheels were built on Android 13 (API 33). You have API $SDK."
-  echo "It may still work. The script will test it at the end. Continuing in 5 seconds (Ctrl+C to cancel)..."
-  sleep 5
+  echo "Note: the wheels were built on Android 13 (API 33), you have API $SDK."
+  echo "This usually still works. The script tests it at the end."
 fi
 
 say "Installing system packages"

@@ -10,9 +10,19 @@ Swing depends on a few compiled libraries (granian, pydantic-core, rapidfuzz and
 |---|---|
 | Termux | From F-Droid or GitHub (not the Play Store version) |
 | CPU | arm64 (aarch64) |
-| Android | 13 or newer (API 33) recommended. Older versions may work, and the installer tests it |
+| Android | Tested on several versions (see below). The installer checks that everything loads |
 | Python | 3.14 (check with `python --version`) |
 | Storage | about 1 GB free |
+
+## Tested devices
+
+| Device | Android | Result |
+|---|---|---|
+| Samsung Galaxy S20 Ultra | 13 (wheels built here) | Works |
+| Samsung Galaxy M30 | FILL IN | Works |
+| Samsung Galaxy A06 | FILL IN | Works |
+
+The wheels were built on Android 13 (API 33) but also run on older versions. If it fails on your device, open an issue with the output of the import test at the end of the installer.
 
 ## Install
 
