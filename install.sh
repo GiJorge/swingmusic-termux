@@ -8,7 +8,7 @@ REPO="swingmusic-termux"
 SWING_TAG="v2.1.14"
 SWING_VERSION="${SWING_TAG#v}"
 # Commit your working setup used (run: cd ~/swingmusic && git rev-parse HEAD)
-SWING_COMMIT=""
+SWING_COMMIT="7f5a66023fe731f29856246a4d8f5cc4c36d252f"
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -40,12 +40,12 @@ fi
 cd swingmusic
 git fetch --tags
 git checkout -- . 2>/dev/null || true
-if git rev-parse -q --verify "refs/tags/$SWING_TAG" >/dev/null; then
+if [ -n "$SWING_COMMIT" ]; then
+  git checkout "$SWING_COMMIT"
+elif git rev-parse -q --verify "refs/tags/$SWING_TAG" >/dev/null; then
   git checkout "$SWING_TAG"
 elif git rev-parse -q --verify "refs/tags/$SWING_VERSION" >/dev/null; then
   git checkout "$SWING_VERSION"
-elif [ -n "$SWING_COMMIT" ]; then
-  git checkout "$SWING_COMMIT"
 else
   echo "WARNING: no tag for $SWING_TAG found, using the default branch."
 fi
