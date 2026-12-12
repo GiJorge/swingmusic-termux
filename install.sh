@@ -106,6 +106,9 @@ say "Installing Python packages"
 pip install --find-links "$HOME/swing-wheels" -r "$HOME/req-termux.txt"
 pip install show-in-file-manager --no-deps
 
+say "Installing Swing Music itself"
+pip install -e . --no-deps || echo "Editable install failed, the launcher will use PYTHONPATH instead."
+
 say "Testing compiled packages"
 if ! python -c "import granian, pydantic_core, rapidfuzz, PIL, xxhash, greenlet, audioop" 2>"$HOME/swing-import-test.log"; then
   echo "ERROR: A compiled package failed to load:"
@@ -135,6 +138,7 @@ cat > "$HOME/swing.sh" <<'EOF'
 #!/data/data/com.termux/files/usr/bin/bash
 termux-wake-lock
 cd "$HOME/swingmusic" && . venv/bin/activate
+export PYTHONPATH="$HOME/swingmusic/src${PYTHONPATH:+:$PYTHONPATH}"
 exec python -m swingmusic --host 0.0.0.0 --port 1970
 EOF
 chmod +x "$HOME/swing.sh"
