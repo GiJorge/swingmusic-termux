@@ -13,7 +13,12 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 # ---------- checks ----------
 [ "$(uname -m)" = "aarch64" ] || die "Only arm64 (aarch64) devices are supported."
-[ "$(getprop ro.build.version.sdk)" -ge 33 ] 2>/dev/null || die "Needs Android 13 or newer."
+SDK=$(getprop ro.build.version.sdk)
+if ! [ "$SDK" -ge 33 ] 2>/dev/null; then
+  echo "WARNING: The wheels were built on Android 13 (API 33). You have API $SDK."
+  echo "It may still work. The script will test it at the end. Continuing in 5 seconds (Ctrl+C to cancel)..."
+  sleep 5
+fi
 
 say "Installing system packages"
 pkg update -y
@@ -85,6 +90,17 @@ EOF
 say "Installing Python packages"
 pip install --find-links "$HOME/swing-wheels" -r "$HOME/req-termux.txt"
 pip install show-in-file-manager --no-deps
+
+say "Testing compiled packages"
+if ! python -c "import granian, pydantic_core, rapidfuzz, PIL, xxhash, greenlet, audioop" 2>"$HOME/swing-import-test.log"; then
+  echo "ERROR: A compiled package failed to load:"
+  tail -n 5 "$HOME/swing-import-test.log"
+  if ! [ "$SDK" -ge 33 ] 2>/dev/null; then
+    echo "This is most likely because your Android (API $SDK) is older than 13 (API 33)."
+    echo "Build your own wheels instead, see the README."
+  fi
+  exit 1
+fi
 
 # ---------- web client ----------
 say "Installing web client"

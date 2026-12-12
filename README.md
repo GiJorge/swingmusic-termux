@@ -10,7 +10,7 @@ Swing depends on a few compiled libraries (granian, pydantic-core, rapidfuzz and
 |---|---|
 | Termux | From F-Droid or GitHub (not the Play Store version) |
 | CPU | arm64 (aarch64) |
-| Android | 13 or newer (API 33) |
+| Android | 13 or newer (API 33) recommended. Older versions may work, and the installer tests it |
 | Python | 3.14 (check with `python --version`) |
 | Storage | about 1 GB free |
 
